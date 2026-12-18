@@ -1,8 +1,18 @@
-async function fetchBtcUsd() {
+const KRAKEN_PAIRS = {
+  BTC: 'XBTUSD', ETH: 'ETHUSD', SOL: 'SOLUSD', XRP: 'XRPUSD',
+  DOGE: 'XDGUSD', ADA: 'ADAUSD', BNB: 'BNBUSD', LTC: 'LTCUSD',
+  LINK: 'LINKUSD', DOT: 'DOTUSD', AVAX: 'AVAXUSD', NEAR: 'NEARUSD',
+  SUI: 'SUIUSD', TON: 'TONUSD', TRX: 'TRXUSD', PEPE: 'PEPEUSD',
+  HYPE: 'HYPEUSD', ARB: 'ARBUSD', OP: 'OPUSD', INJ: 'INJUSD',
+  TIA: 'TIAUSD', SEI: 'SEIUSD', WIF: 'WIFUSD', BONK: 'BONKUSD',
+};
+
+async function fetchCoinUsd(coin) {
+  const pair = KRAKEN_PAIRS[coin] || coin + 'USD';
   try {
-    const r = await fetch('https://api.kraken.com/0/public/Ticker?pair=XBTUSD');
+    const r = await fetch('https://api.kraken.com/0/public/Ticker?pair=' + pair);
     const j = await r.json();
-    const t = j.result && (j.result.XXBTZUSD || Object.values(j.result)[0]);
+    const t = j.result && Object.values(j.result)[0];
     if (t) {
       const price = parseFloat(t.c[0]);
       const open = parseFloat(t.o);
@@ -10,16 +20,11 @@ async function fetchBtcUsd() {
     }
     throw new Error('empty');
   } catch (e) { /* cadangan */ }
-  try {
-    const r = await fetch('https://api.coinbase.com/v2/prices/BTC-USD/spot');
-    const j = await r.json();
-    const price = parseFloat(j.data.amount);
-    if (price) return { price, change24h: null };
-    throw new Error('empty');
-  } catch (e) { /* cadangan */ }
-  const r = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true');
+  const r = await fetch('https://api.coinbase.com/v2/prices/' + coin + '-USD/spot');
   const j = await r.json();
-  return { price: j.bitcoin.usd, change24h: j.bitcoin.usd_24h_change ?? null };
+  const price = parseFloat(j.data && j.data.amount);
+  if (!price) throw new Error('koin tidak ditemukan');
+  return { price, change24h: null };
 }
 
 async function fetchKurs() {
@@ -29,17 +34,19 @@ async function fetchKurs() {
 }
 
 export default async function handler(req, res) {
+  const coin = String(req.query.coin || 'BTC').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) || 'BTC';
   try {
-    const [btc, kurs] = await Promise.all([fetchBtcUsd(), fetchKurs()]);
+    const [data, kurs] = await Promise.all([fetchCoinUsd(coin), fetchKurs()]);
     res.setHeader('Cache-Control', 'no-store');
     res.status(200).json({
-      price: btc.price,
-      change24h: btc.change24h,
+      coin,
+      price: data.price,
+      change24h: data.change24h,
       kurs,
-      idr: btc.price * kurs,
+      idr: data.price * kurs,
       ts: Date.now(),
     });
   } catch (e) {
-    res.status(502).json({ error: 'gagal mengambil harga' });
+    res.status(404).json({ error: 'koin tidak ditemukan' });
   }
 }

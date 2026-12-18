@@ -37,7 +37,20 @@
   }
   .meta .kurs b { color:#ff3b30; font-weight:700; }
   .change.up { color:#30d158; } .change.down { color:#ff3b30; }
-  .spacer { flex:1; }
+  .spacer { flex:1; display:flex; align-items:center; justify-content:center; width:100%; }
+  #search {
+    background:transparent; border:none; outline:none;
+    color:#fff; caret-color:#f7931a;
+    font-size:26px; font-weight:600; text-align:center;
+    text-transform:uppercase; letter-spacing:2px;
+    width:220px; padding:10px;
+  }
+  #search::placeholder { color:#3a3a42; letter-spacing:0; text-transform:none; font-size:16px; font-weight:400; }
+  .cursor-blink {
+    width:2px; height:30px; background:#fff; margin:0 auto;
+    animation:blink 1.1s steps(1) infinite; pointer-events:none;
+  }
+  @keyframes blink { 50% { opacity:0; } }
   button {
     width:56px; height:56px; border-radius:50%; border:none; cursor:pointer;
     background:transparent;
@@ -53,7 +66,7 @@
 </style>
 </head>
 <body>
-  <div class="logo">₿</div>
+  <div class="logo" id="logo">₿</div>
 
   <div class="card"><div class="value" id="usd">$—</div></div>
   <div class="card"><div class="value rp" id="idr">Rp—</div></div>
@@ -63,7 +76,12 @@
     <span class="change" id="change">24j —</span>
   </div>
 
-  <div class="spacer"></div>
+  <div class="spacer">
+    <div id="searchWrap">
+      <div class="cursor-blink" id="cursorBlink"></div>
+      <input id="search" type="text" placeholder="Cari koin…" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search" style="display:none">
+    </div>
+  </div>
 
   <button id="refreshBtn" aria-label="Refresh harga">
     <svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
@@ -77,6 +95,25 @@ const fmtUSD = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 const fmtIDR = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 const fmtKurs = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 let lastOk = null;
+let currentCoin = 'BTC';
+const COIN_STYLE = {
+  BTC: ['₿', '#f7931a'], ETH: ['Ξ', '#627eea'], SOL: ['◎', '#9945ff'],
+  XRP: ['✕', '#25a4e9'], DOGE: ['Ð', '#c2a633'], ADA: ['₳', '#3468d1'],
+  BNB: ['◆', '#f0b90b'], LTC: ['Ł', '#345d9d'], LINK: ['⬡', '#2a5ada'],
+  DOT: ['●', '#e6007a'], AVAX: ['▲', '#e84142'], NEAR: ['N', '#00ec97'],
+  SUI: ['S', '#4da2ff'], TON: ['✈', '#0098ea'], TRX: ['T', '#eb0029'],
+  PEPE: ['🐸', '#3d8130'], HYPE: ['H', '#97fce4'], ARB: ['A', '#28a0f0'],
+  OP: ['O', '#ff0420'], INJ: ['I', '#00b4d8'], TIA: ['T', '#7b2bf9'],
+  SEI: ['S', '#9e1b32'], WIF: ['🐶', '#d8a7b1'], BONK: ['🐶', '#f5a623'],
+};
+function applyCoinStyle(coin) {
+  const logo = document.getElementById('logo');
+  const s = COIN_STYLE[coin] || [coin.slice(0, 1), '#f7931a'];
+  logo.textContent = s[0];
+  logo.style.background = 'radial-gradient(circle at 35% 30%, ' + s[1] + 'cc, ' + s[1] + ' 60%, ' + s[1] + '99)';
+  logo.style.boxShadow = '0 0 60px ' + s[1] + '8c';
+  document.title = 'Harga ' + coin + ' Live';
+}
 
 async function fetchBtcUsd() {
   // Sumber 1: Kraken (global)
@@ -112,7 +149,7 @@ async function fetchKurs() {
 }
 
 async function fetchViaServer() {
-  const r = await fetch('/api/price', { cache: 'no-store' });
+  const r = await fetch('/api/price?coin=' + currentCoin, { cache: 'no-store' });
   if (!r.ok) throw new Error('server');
   const j = await r.json();
   return { btc: { price: j.price, change24h: j.change24h }, kurs: j.kurs };
@@ -128,7 +165,7 @@ async function refresh() {
     } catch (e) {
       [btc, kurs] = await Promise.all([fetchBtcUsd(), fetchKurs()]);
     }
-    document.getElementById('usd').textContent = '$' + fmtUSD.format(btc.price);
+    document.getElementById('usd').textContent = '$' + (btc.price >= 1 ? fmtUSD.format(btc.price) : btc.price.toFixed(btc.price >= 0.01 ? 4 : 8).replace('.', ','));
     document.getElementById('idr').textContent = 'Rp' + fmtIDR.format(btc.price * kurs);
     document.getElementById('kurs').textContent = fmtKurs.format(kurs);
     const ch = document.getElementById('change');
@@ -157,6 +194,39 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 document.getElementById('refreshBtn').addEventListener('click', refresh);
+
+const searchInput = document.getElementById('search');
+const cursorBlink = document.getElementById('cursorBlink');
+document.getElementById('searchWrap').addEventListener('click', () => {
+  cursorBlink.style.display = 'none';
+  searchInput.style.display = 'block';
+  searchInput.focus();
+});
+searchInput.addEventListener('blur', () => {
+  if (!searchInput.value) {
+    searchInput.style.display = 'none';
+    cursorBlink.style.display = 'block';
+  }
+});
+async function doSearch() {
+  const q = searchInput.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!q) return;
+  const prev = currentCoin;
+  currentCoin = q;
+  try {
+    await refresh();
+    if (document.getElementById('updated').textContent.includes('Gagal')) throw new Error('gagal');
+    applyCoinStyle(q);
+    searchInput.value = '';
+    searchInput.blur();
+    searchInput.style.display = 'none';
+    cursorBlink.style.display = 'block';
+  } catch (e) {
+    currentCoin = prev;
+    document.getElementById('updated').innerHTML = '<span class="stale">Koin ' + q + ' tidak ditemukan</span>';
+  }
+}
+searchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
 refresh();
 setInterval(refresh, 20000);
 </script>
