@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Harga Bitcoin Live</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   body {
@@ -152,6 +156,9 @@ async function refresh() {
   }
 }
 
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
 document.getElementById('refreshBtn').addEventListener('click', refresh);
 refresh();
 setInterval(refresh, 20000);
