@@ -17,6 +17,12 @@ async function cgFetch(url) {
 
 async function resolveCoin(coin) {
   if (KNOWN_IDS[coin]) return { id: KNOWN_IDS[coin], logo: null };
+  // Tebak id dari ticker dulu (fartcoin, moodeng, dll) sebelum search.
+  try {
+    const guess = coin.toLowerCase();
+    const j = await cgFetch('https://api.coingecko.com/api/v3/simple/price?ids=' + guess + '&vs_currencies=usd');
+    if (j[guess] && j[guess].usd) return { id: guess, logo: null };
+  } catch (e) { /* lanjut search */ }
   const j = await cgFetch('https://api.coingecko.com/api/v3/search?query=' + encodeURIComponent(coin));
   const exact = (j.coins || []).filter((c) => c.symbol && c.symbol.toUpperCase() === coin);
   const pick = exact[0] || (j.coins || [])[0];
