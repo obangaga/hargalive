@@ -66,7 +66,7 @@
 </style>
 </head>
 <body>
-  <div class="logo" id="logo">₿</div>
+  <div class="logo" id="logo"><img id="logoImg" src="https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/svg/color/btc.svg" alt="BTC" style="width:100%;height:100%;border-radius:50%"></div>
 
   <div class="card"><div class="value" id="usd">$—</div></div>
   <div class="card"><div class="value rp" id="idr">Rp—</div></div>
@@ -109,9 +109,18 @@ const COIN_STYLE = {
 function applyCoinStyle(coin) {
   const logo = document.getElementById('logo');
   const s = COIN_STYLE[coin] || [coin.slice(0, 1), '#f7931a'];
-  logo.textContent = s[0];
-  logo.style.background = 'radial-gradient(circle at 35% 30%, ' + s[1] + 'cc, ' + s[1] + ' 60%, ' + s[1] + '99)';
+  logo.style.background = 'transparent';
   logo.style.boxShadow = '0 0 60px ' + s[1] + '8c';
+  logo.innerHTML = '';
+  const img = document.createElement('img');
+  img.alt = coin;
+  img.style.cssText = 'width:100%;height:100%;border-radius:50%';
+  img.onerror = () => {
+    logo.innerHTML = s[0];
+    logo.style.background = 'radial-gradient(circle at 35% 30%, ' + s[1] + 'cc, ' + s[1] + ' 60%, ' + s[1] + '99)';
+  };
+  img.src = 'https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/svg/color/' + coin.toLowerCase() + '.svg';
+  logo.appendChild(img);
   document.title = 'Harga ' + coin + ' Live';
 }
 
