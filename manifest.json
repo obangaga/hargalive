@@ -1,1 +1,30 @@
-{"background_color":"#000000","description":"Harga Bitcoin live global dalam USD dan Rupiah.","display":"standalone","icons":[{"purpose":"any","sizes":"192x192","src":"/icons/icon-192.png","type":"image/png"},{"purpose":"any","sizes":"512x512","src":"/icons/icon-512.png","type":"image/png"},{"purpose":"maskable","sizes":"512x512","src":"/icons/icon-512.png","type":"image/png"}],"name":"Harga Bitcoin Live","scope":"/","short_name":"BTC Live","start_url":"/","theme_color":"#000000"}
+{
+  "background_color": "#000000",
+  "description": "Harga Bitcoin live global dalam USD dan Rupiah.",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "/api/icon?size=192",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/api/icon?size=512",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/api/icon?size=512",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "name": "Harga Bitcoin Live",
+  "scope": "/",
+  "short_name": "BTC Live",
+  "start_url": "/",
+  "theme_color": "#000000"
+}
