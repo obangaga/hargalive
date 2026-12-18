@@ -119,7 +119,12 @@ function applyCoinStyle(coin) {
     logo.innerHTML = s[0];
     logo.style.background = 'radial-gradient(circle at 35% 30%, ' + s[1] + 'cc, ' + s[1] + ' 60%, ' + s[1] + '99)';
   };
-  img.src = 'https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/svg/color/' + coin.toLowerCase() + '.svg';
+  const LOGO_OVERRIDE = {
+    PEPE: 'https://coin-images.coingecko.com/coins/images/29850/large/pepe-token.jpeg',
+    SUI: 'https://coin-images.coingecko.com/coins/images/26375/large/sui-ocean-square.png',
+    HYPE: 'https://coin-images.coingecko.com/coins/images/50882/large/hyperliquid.jpg',
+  };
+  img.src = LOGO_OVERRIDE[coin] || ('https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/svg/color/' + coin.toLowerCase() + '.svg');
   logo.appendChild(img);
   document.title = 'Harga ' + coin + ' Live';
 }
