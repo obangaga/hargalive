@@ -63,7 +63,7 @@ export default async function handler(req, res) {
   const coin = String(req.query.coin || 'BTC').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15) || 'BTC';
   try {
     const [data, kurs] = await Promise.all([fetchCoinUsd(coin), fetchKurs()]);
-    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=120');
     res.status(200).json({
       coin: data.symbol || coin,
       price: data.price,
