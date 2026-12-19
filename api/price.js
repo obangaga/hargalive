@@ -41,9 +41,12 @@ async function fetchMarkets(id) {
 // Detail CoinGecko (ATH/ATL/grafik/logo) jarang berubah, jadi disimpan
 // 10 menit. Gagal/limit tidak boleh mematikan harga Kraken: kembalikan
 // detail lama kalau ada, atau null (frontend menampilkan ATL/ATH "—").
-async function fetchDetail(coin) {
+async function fetchDetail(coin, force = false) {
   const hit = detailCache.get(coin);
-  if (hit && Date.now() - hit.ts < 600000) return hit.data;
+  // force dipakai saat harga memang harus segar (refresh manual, atau
+  // koin non-Kraken yang harganya dari CoinGecko). Tetap ada jeda 2 detik
+  // supaya satu permintaan tidak menembak CoinGecko dua kali.
+  if (hit && Date.now() - hit.ts < (force ? 2000 : 600000)) return hit.data;
   if (Date.now() < (cgCooldown.get(coin) || 0)) return hit ? hit.data : null;
   try {
     let resolved, row;
@@ -62,6 +65,7 @@ async function fetchDetail(coin) {
     }
     if (!row) return hit ? hit.data : null;
     const data = {
+      ts: Date.now(),
       price: row.current_price ?? null,
       change24h: row.price_change_percentage_24h ?? null,
       logo: resolved.logo || row.image || null,
@@ -109,7 +113,16 @@ async function fetchCoinUsd(coin, fresh) {
   // harga Kraken tetap tampil.
   const [krakenR, detailR] = await Promise.allSettled([fetchKraken(coin), fetchDetail(coin)]);
   const kraken = krakenR.status === 'fulfilled' ? krakenR.value : null;
-  const detail = detailR.status === 'fulfilled' ? detailR.value : null;
+  let detail = detailR.status === 'fulfilled' ? detailR.value : null;
+  // Koin yang tidak ada di Kraken harganya dari detail CoinGecko, yang
+  // disimpan 10 menit untuk ATL/ATH. Tanpa ini refresh manual koin
+  // seperti itu menampilkan harga simpanan lama, dan auto-refresh-nya
+  // pun baru berubah tiap 10 menit. Jadi: refresh manual selalu ambil
+  // harga CoinGecko terbaru, auto-refresh ambil ulang kalau simpanan
+  // sudah lebih dari 60 detik. Koin Kraken tidak kena panggilan ekstra.
+  if (!kraken && detail && (fresh || Date.now() - (detail.ts || 0) > 60000)) {
+    detail = await fetchDetail(coin, true).catch(() => detail);
+  }
   const price = kraken ? kraken.price : (detail && detail.price);
   if (!price) {
     if (detailR.status === 'rejected') throw detailR.reason;
