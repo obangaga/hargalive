@@ -41,6 +41,26 @@ async function fetchMarkets(id) {
   return Array.isArray(rows) ? rows[0] : null;
 }
 
+const KRAKEN_PAIRS = {
+  BTC: 'XBTUSD', ETH: 'ETHUSD', SOL: 'SOLUSD', XRP: 'XRPUSD', DOGE: 'XDGUSD',
+  ADA: 'ADAUSD', LTC: 'LTCUSD', LINK: 'LINKUSD', DOT: 'DOTUSD', AVAX: 'AVAXUSD',
+  NEAR: 'NEARUSD', SUI: 'SUIUSD', TON: 'TONUSD', TRX: 'TRXUSD', PEPE: 'PEPEUSD',
+  ARB: 'ARBUSD', OP: 'OPUSD', INJ: 'INJUSD', TIA: 'TIAUSD', SEI: 'SEIUSD',
+  WIF: 'WIFUSD', BONK: 'BONKUSD',
+};
+
+async function fetchKraken(coin) {
+  const pair = KRAKEN_PAIRS[coin] || (coin + 'USD');
+  const r = await fetch('https://api.kraken.com/0/public/Ticker?pair=' + pair);
+  const j = await r.json();
+  if (j.error && j.error.length) return null;
+  const row = Object.values(j.result || {})[0];
+  if (!row || !row.c) return null;
+  const price = parseFloat(row.c[0]);
+  const open = parseFloat(row.o);
+  return { price, change24h: open ? ((price - open) / open) * 100 : null };
+}
+
 async function fetchCoinUsd(coin) {
   const hit = cache.get(coin);
   if (hit && Date.now() - hit.ts < 15000) return hit.data;
@@ -60,9 +80,12 @@ async function fetchCoinUsd(coin) {
     }
   }
   if (!row || !row.current_price) throw new Error('koin tidak ditemukan');
+  // Harga live dari Kraken; ATL/ATH/grafik tetap CoinGecko.
+  // Koin yang tidak ada di Kraken otomatis pakai harga CoinGecko.
+  const kraken = await fetchKraken(coin).catch(() => null);
   const data = {
-    price: row.current_price,
-    change24h: row.price_change_percentage_24h ?? null,
+    price: kraken ? kraken.price : row.current_price,
+    change24h: kraken && kraken.change24h != null ? kraken.change24h : (row.price_change_percentage_24h ?? null),
     logo: resolved.logo || null,
     symbol: resolved.symbol || coin,
     ath: row.ath ?? null, athDate: row.ath_date ?? null,
