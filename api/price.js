@@ -1,4 +1,7 @@
-const cache = new Map();
+const cache = new Map();       // hasil akhir per koin (15 detik)
+const detailCache = new Map(); // detail CoinGecko per koin (10 menit)
+const idCache = new Map();     // ticker -> id CoinGecko hasil resolve
+const cgCooldown = new Map();  // ticker -> waktu boleh coba CoinGecko lagi
 
 const KNOWN_IDS = {
   BTC: 'bitcoin', ETH: 'ethereum', SOL: 'solana', XRP: 'ripple',
@@ -17,23 +20,17 @@ async function cgFetch(url) {
 
 async function resolveCoin(coin) {
   if (KNOWN_IDS[coin]) return { id: KNOWN_IDS[coin], logo: null };
-  // Tebak id dari ticker dulu (fartcoin, moodeng, dll) sebelum search.
-  try {
-    const guess = coin.toLowerCase();
-    const j = await cgFetch('https://api.coingecko.com/api/v3/simple/price?ids=' + guess + '&vs_currencies=usd');
-    if (j[guess] && j[guess].usd) return { id: guess, logo: null };
-  } catch (e) { /* lanjut search */ }
+  if (idCache.has(coin)) return idCache.get(coin);
   const j = await cgFetch('https://api.coingecko.com/api/v3/search?query=' + encodeURIComponent(coin));
   const exact = (j.coins || []).filter((c) => c.symbol && c.symbol.toUpperCase() === coin);
   const pick = exact[0] || (j.coins || [])[0];
   if (!pick) throw new Error('koin tidak ditemukan');
-  return { id: pick.id, logo: pick.large || pick.thumb || null, symbol: pick.symbol.toUpperCase() };
+  const resolved = { id: pick.id, logo: pick.large || pick.thumb || null, symbol: pick.symbol.toUpperCase() };
+  idCache.set(coin, resolved);
+  return resolved;
 }
 
 async function fetchMarkets(id) {
-  // Satu panggilan CoinGecko untuk harga + 24j + ATH/ATL + sparkline.
-  // Sebelumnya dua panggilan (simple/price + coins/detail) sehingga
-  // jatah gratis dua kali lebih cepat habis dan ATH/ATL hilang saat limit.
   const rows = await cgFetch(
     'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=' +
     encodeURIComponent(id) + '&sparkline=true&price_change_percentage=24h'
@@ -41,12 +38,55 @@ async function fetchMarkets(id) {
   return Array.isArray(rows) ? rows[0] : null;
 }
 
+// Detail CoinGecko (ATH/ATL/grafik/logo) jarang berubah, jadi disimpan
+// 10 menit. Gagal/limit tidak boleh mematikan harga Kraken: kembalikan
+// detail lama kalau ada, atau null (frontend menampilkan ATL/ATH "—").
+async function fetchDetail(coin) {
+  const hit = detailCache.get(coin);
+  if (hit && Date.now() - hit.ts < 600000) return hit.data;
+  if (Date.now() < (cgCooldown.get(coin) || 0)) return hit ? hit.data : null;
+  try {
+    let resolved, row;
+    if (KNOWN_IDS[coin] || idCache.has(coin)) {
+      resolved = await resolveCoin(coin);
+      row = await fetchMarkets(resolved.id);
+    } else {
+      row = await fetchMarkets(coin.toLowerCase()).catch(() => null);
+      if (row && row.symbol && row.symbol.toUpperCase() === coin) {
+        resolved = { id: row.id, logo: row.image || null, symbol: coin };
+        idCache.set(coin, resolved);
+      } else {
+        resolved = await resolveCoin(coin);
+        row = await fetchMarkets(resolved.id);
+      }
+    }
+    if (!row) return hit ? hit.data : null;
+    const data = {
+      price: row.current_price ?? null,
+      change24h: row.price_change_percentage_24h ?? null,
+      logo: resolved.logo || row.image || null,
+      symbol: resolved.symbol || coin,
+      ath: row.ath ?? null, athDate: row.ath_date ?? null,
+      atl: row.atl ?? null, atlDate: row.atl_date ?? null,
+      spark: row.sparkline_in_7d?.price?.slice(-24) ?? null,
+    };
+    detailCache.set(coin, { ts: Date.now(), data });
+    return data;
+  } catch (e) {
+    // Kena limit: jangan hajar CoinGecko tiap refresh, istirahat 60 detik.
+    if (/coingecko 429/.test(String(e && e.message))) cgCooldown.set(coin, Date.now() + 60000);
+    if (hit) return hit.data;
+    if (/tidak ditemukan/.test(String(e && e.message))) throw e;
+    return null;
+  }
+}
+
 const KRAKEN_PAIRS = {
   BTC: 'XBTUSD', ETH: 'ETHUSD', SOL: 'SOLUSD', XRP: 'XRPUSD', DOGE: 'XDGUSD',
-  ADA: 'ADAUSD', LTC: 'LTCUSD', LINK: 'LINKUSD', DOT: 'DOTUSD', AVAX: 'AVAXUSD',
-  NEAR: 'NEARUSD', SUI: 'SUIUSD', TON: 'TONUSD', TRX: 'TRXUSD', PEPE: 'PEPEUSD',
-  ARB: 'ARBUSD', OP: 'OPUSD', INJ: 'INJUSD', TIA: 'TIAUSD', SEI: 'SEIUSD',
-  WIF: 'WIFUSD', BONK: 'BONKUSD',
+  ADA: 'ADAUSD', BNB: 'BNBUSD', LTC: 'LTCUSD', LINK: 'LINKUSD', DOT: 'DOTUSD',
+  AVAX: 'AVAXUSD', NEAR: 'NEARUSD', SUI: 'SUIUSD', TON: 'TONUSD', TRX: 'TRXUSD',
+  PEPE: 'PEPEUSD', HYPE: 'HYPEUSD', ARB: 'ARBUSD', OP: 'OPUSD', INJ: 'INJUSD',
+  TIA: 'TIAUSD', SEI: 'SEIUSD', WIF: 'WIFUSD', BONK: 'BONKUSD',
 };
 
 async function fetchKraken(coin) {
@@ -64,33 +104,25 @@ async function fetchKraken(coin) {
 async function fetchCoinUsd(coin) {
   const hit = cache.get(coin);
   if (hit && Date.now() - hit.ts < 15000) return hit.data;
-  let resolved, row;
-  if (KNOWN_IDS[coin]) {
-    resolved = { id: KNOWN_IDS[coin], logo: null };
-    row = await fetchMarkets(resolved.id);
-  } else {
-    // Tebak id dari ticker lewat markets sekalian; kalau simbolnya cocok,
-    // tidak perlu panggilan search tambahan.
-    row = await fetchMarkets(coin.toLowerCase()).catch(() => null);
-    if (row && row.symbol && row.symbol.toUpperCase() === coin) {
-      resolved = { id: row.id, logo: row.image || null, symbol: coin };
-    } else {
-      resolved = await resolveCoin(coin);
-      row = await fetchMarkets(resolved.id);
-    }
+  // Harga live Kraken dan detail CoinGecko jalan bareng, tidak saling
+  // menunggu. CoinGecko limit hanya menghilangkan ATL/ATH sementara,
+  // harga Kraken tetap tampil.
+  const [krakenR, detailR] = await Promise.allSettled([fetchKraken(coin), fetchDetail(coin)]);
+  const kraken = krakenR.status === 'fulfilled' ? krakenR.value : null;
+  const detail = detailR.status === 'fulfilled' ? detailR.value : null;
+  const price = kraken ? kraken.price : (detail && detail.price);
+  if (!price) {
+    if (detailR.status === 'rejected') throw detailR.reason;
+    throw new Error('coingecko 429');
   }
-  if (!row || !row.current_price) throw new Error('koin tidak ditemukan');
-  // Harga live dari Kraken; ATL/ATH/grafik tetap CoinGecko.
-  // Koin yang tidak ada di Kraken otomatis pakai harga CoinGecko.
-  const kraken = await fetchKraken(coin).catch(() => null);
   const data = {
-    price: kraken ? kraken.price : row.current_price,
-    change24h: kraken && kraken.change24h != null ? kraken.change24h : (row.price_change_percentage_24h ?? null),
-    logo: resolved.logo || null,
-    symbol: resolved.symbol || coin,
-    ath: row.ath ?? null, athDate: row.ath_date ?? null,
-    atl: row.atl ?? null, atlDate: row.atl_date ?? null,
-    spark: row.sparkline_in_7d?.price?.slice(-24) ?? null,
+    price,
+    change24h: kraken && kraken.change24h != null ? kraken.change24h : (detail ? detail.change24h : null),
+    logo: detail ? detail.logo : null,
+    symbol: detail ? detail.symbol : coin,
+    ath: detail ? detail.ath : null, athDate: detail ? detail.athDate : null,
+    atl: detail ? detail.atl : null, atlDate: detail ? detail.atlDate : null,
+    spark: detail ? detail.spark : null,
   };
   cache.set(coin, { ts: Date.now(), data });
   return data;
