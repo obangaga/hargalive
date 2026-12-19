@@ -181,6 +181,9 @@ async function refresh() {
     try {
       ({ btc, kurs } = await fetchViaServer());
     } catch (e) {
+      // Fallback langsung hanya untuk BTC. Untuk koin lain jangan tampilkan
+      // harga BTC seolah harga koin itu; lebih baik tampilkan gagal update.
+      if (currentCoin !== 'BTC') throw e;
       [btc, kurs] = await Promise.all([fetchBtcUsd(), fetchKurs()]);
     }
     document.getElementById('usd').textContent = '$' + (btc.price >= 1 ? fmtUSD.format(btc.price) : btc.price.toFixed(btc.price >= 0.01 ? 4 : 8).replace('.', ','));
@@ -201,7 +204,9 @@ async function refresh() {
     }
     const fmtDate = (d) => d ? new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-';
     if (btc.atl != null) { document.getElementById('atl').textContent = 'ATL ' + '$' + (btc.atl >= 1 ? fmtUSD.format(btc.atl) : btc.atl.toFixed(btc.atl >= 0.01 ? 4 : 8).replace('.', ',')); document.getElementById('atlDate').textContent = fmtDate(btc.atlDate); }
+    else { document.getElementById('atl').textContent = 'ATL —'; document.getElementById('atlDate').textContent = '—'; }
     if (btc.ath != null) { document.getElementById('ath').textContent = 'ATH ' + '$' + (btc.ath >= 1 ? fmtUSD.format(btc.ath) : btc.ath.toFixed(btc.ath >= 0.01 ? 4 : 8).replace('.', ',')); document.getElementById('athDate').textContent = fmtDate(btc.athDate); }
+    else { document.getElementById('ath').textContent = 'ATH —'; document.getElementById('athDate').textContent = '—'; }
     if (btc.spark && btc.spark.length > 1) {
       const cv = document.getElementById('spark'), ctx = cv.getContext('2d');
       const min = Math.min(...btc.spark), max = Math.max(...btc.spark), rg = (max - min) || 1;

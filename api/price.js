@@ -30,33 +30,44 @@ async function resolveCoin(coin) {
   return { id: pick.id, logo: pick.large || pick.thumb || null, symbol: pick.symbol.toUpperCase() };
 }
 
+async function fetchMarkets(id) {
+  // Satu panggilan CoinGecko untuk harga + 24j + ATH/ATL + sparkline.
+  // Sebelumnya dua panggilan (simple/price + coins/detail) sehingga
+  // jatah gratis dua kali lebih cepat habis dan ATH/ATL hilang saat limit.
+  const rows = await cgFetch(
+    'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=' +
+    encodeURIComponent(id) + '&sparkline=true&price_change_percentage=24h'
+  );
+  return Array.isArray(rows) ? rows[0] : null;
+}
+
 async function fetchCoinUsd(coin) {
   const hit = cache.get(coin);
   if (hit && Date.now() - hit.ts < 15000) return hit.data;
-  const resolved = await resolveCoin(coin);
-  const j = await cgFetch(
-    'https://api.coingecko.com/api/v3/simple/price?ids=' + resolved.id +
-    '&vs_currencies=usd&include_24hr_change=true'
-  );
-  const row = j[resolved.id];
-  if (!row || !row.usd) throw new Error('koin tidak ditemukan');
-  let ath = null, athDate = null, atl = null, atlDate = null, spark = null;
-  try {
-    const detail = await cgFetch(
-      'https://api.coingecko.com/api/v3/coins/' + resolved.id +
-      '?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false&sparkline=true'
-    );
-    const md = detail.market_data || {};
-    ath = md.ath?.usd ?? null; athDate = md.ath_date?.usd ?? null;
-    atl = md.atl?.usd ?? null; atlDate = md.atl_date?.usd ?? null;
-    spark = md.sparkline_7d?.price?.slice(-24) ?? null;
-  } catch (e) { /* detail gagal, harga tetap jalan */ }
+  let resolved, row;
+  if (KNOWN_IDS[coin]) {
+    resolved = { id: KNOWN_IDS[coin], logo: null };
+    row = await fetchMarkets(resolved.id);
+  } else {
+    // Tebak id dari ticker lewat markets sekalian; kalau simbolnya cocok,
+    // tidak perlu panggilan search tambahan.
+    row = await fetchMarkets(coin.toLowerCase()).catch(() => null);
+    if (row && row.symbol && row.symbol.toUpperCase() === coin) {
+      resolved = { id: row.id, logo: row.image || null, symbol: coin };
+    } else {
+      resolved = await resolveCoin(coin);
+      row = await fetchMarkets(resolved.id);
+    }
+  }
+  if (!row || !row.current_price) throw new Error('koin tidak ditemukan');
   const data = {
-    price: row.usd,
-    change24h: row.usd_24h_change ?? null,
-    logo: resolved.logo,
+    price: row.current_price,
+    change24h: row.price_change_percentage_24h ?? null,
+    logo: resolved.logo || null,
     symbol: resolved.symbol || coin,
-    ath, athDate, atl, atlDate, spark,
+    ath: row.ath ?? null, athDate: row.ath_date ?? null,
+    atl: row.atl ?? null, atlDate: row.atl_date ?? null,
+    spark: row.sparkline_in_7d?.price?.slice(-24) ?? null,
   };
   cache.set(coin, { ts: Date.now(), data });
   return data;
@@ -96,6 +107,9 @@ export default async function handler(req, res) {
       });
       return;
     }
-    res.status(404).json({ error: 'koin tidak ditemukan' });
+    const limited = /coingecko 429/.test(String(e && e.message));
+    res.status(limited ? 503 : 404).json({
+      error: limited ? 'CoinGecko lagi limit, coba lagi sebentar' : 'koin tidak ditemukan',
+    });
   }
 }
