@@ -166,20 +166,20 @@ async function fetchKurs() {
   return j.rates.IDR;
 }
 
-async function fetchViaServer() {
-  const r = await fetch('/api/price?coin=' + currentCoin, { cache: 'no-store' });
+async function fetchViaServer(fresh) {
+  const r = await fetch('/api/price?coin=' + currentCoin + (fresh ? '&fresh=' + Date.now() : ''), { cache: 'no-store' });
   if (!r.ok) throw new Error('server');
   const j = await r.json();
   return { btc: { price: j.price, change24h: j.change24h, logo: j.logo, ath: j.ath, athDate: j.athDate, atl: j.atl, atlDate: j.atlDate, spark: j.spark }, kurs: j.kurs };
 }
 
-async function refresh() {
+async function refresh(manual) {
   const btn = document.getElementById('refreshBtn');
   btn.classList.add('spinning');
   try {
     let btc, kurs;
     try {
-      ({ btc, kurs } = await fetchViaServer());
+      ({ btc, kurs } = await fetchViaServer(manual === true));
     } catch (e) {
       // Fallback langsung hanya untuk BTC. Untuk koin lain jangan tampilkan
       // harga BTC seolah harga koin itu; lebih baik tampilkan gagal update.
@@ -237,7 +237,7 @@ async function refresh() {
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
-document.getElementById('refreshBtn').addEventListener('click', refresh);
+document.getElementById('refreshBtn').addEventListener('click', () => refresh(true));
 
 const searchInput = document.getElementById('search');
 const cursorBlink = document.getElementById('cursorBlink');

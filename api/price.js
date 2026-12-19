@@ -101,9 +101,9 @@ async function fetchKraken(coin) {
   return { price, change24h: open ? ((price - open) / open) * 100 : null };
 }
 
-async function fetchCoinUsd(coin) {
+async function fetchCoinUsd(coin, fresh) {
   const hit = cache.get(coin);
-  if (hit && Date.now() - hit.ts < 15000) return hit.data;
+  if (!fresh && hit && Date.now() - hit.ts < 15000) return hit.data;
   // Harga live Kraken dan detail CoinGecko jalan bareng, tidak saling
   // menunggu. CoinGecko limit hanya menghilangkan ATL/ATH sementara,
   // harga Kraken tetap tampil.
@@ -140,7 +140,7 @@ async function fetchKurs() {
 export default async function handler(req, res) {
   const coin = String(req.query.coin || 'BTC').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15) || 'BTC';
   try {
-    const [data, kurs] = await Promise.all([fetchCoinUsd(coin), fetchKurs()]);
+    const [data, kurs] = await Promise.all([fetchCoinUsd(coin, !!req.query.fresh), fetchKurs()]);
     res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=120');
     res.status(200).json({
       coin: data.symbol || coin,
