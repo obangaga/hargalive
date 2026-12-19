@@ -63,6 +63,9 @@
   .updated { color:#9a9aa3; font-size:13px; margin-top:8px; text-align:center; }
   .updated .stale { color:#ff3b30; }
   footer { color:#6d6d76; font-size:13px; margin-top:14px; text-align:center; }
+.chgwrap{display:inline-flex;align-items:center;gap:8px}
+.athatl{width:min(92vw,430px);align-self:center;text-align:left;font-size:15px;line-height:1.5;color:#fff;margin-top:2px}
+.athatl span{color:#9aa0a6;font-size:13px}
 </style>
 </head>
 <body>
@@ -73,8 +76,9 @@
 
   <div class="meta">
     <span class="kurs">Kurs USD/IDR <b id="kurs">—</b></span>
-    <span class="change" id="change">24j —</span>
+    <span class="chgwrap"><span class="change" id="change">24j —</span><canvas id="spark" width="90" height="28"></canvas></span>
   </div>
+  <div class="athatl"><div><b id="atl">ATL —</b><br><span id="atlDate">—</span></div><div><b id="ath">ATH —</b><br><span id="athDate">—</span></div></div>
 
   <div class="spacer">
     <div id="searchWrap">
@@ -166,7 +170,7 @@ async function fetchViaServer() {
   const r = await fetch('/api/price?coin=' + currentCoin, { cache: 'no-store' });
   if (!r.ok) throw new Error('server');
   const j = await r.json();
-  return { btc: { price: j.price, change24h: j.change24h, logo: j.logo }, kurs: j.kurs };
+  return { btc: { price: j.price, change24h: j.change24h, logo: j.logo, ath: j.ath, athDate: j.athDate, atl: j.atl, atlDate: j.atlDate, spark: j.spark }, kurs: j.kurs };
 }
 
 async function refresh() {
@@ -194,6 +198,22 @@ async function refresh() {
       const logo = document.getElementById('logo');
       logo.style.background = 'transparent';
       logo.innerHTML = '<img src="' + btc.logo + '" alt="' + currentCoin + '" style="width:100%;height:100%;border-radius:50%">';
+    }
+    const fmtDate = (d) => d ? new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-';
+    if (btc.atl != null) { document.getElementById('atl').textContent = 'ATL ' + '$' + (btc.atl >= 1 ? fmtUSD.format(btc.atl) : btc.atl.toFixed(btc.atl >= 0.01 ? 4 : 8).replace('.', ',')); document.getElementById('atlDate').textContent = fmtDate(btc.atlDate); }
+    if (btc.ath != null) { document.getElementById('ath').textContent = 'ATH ' + '$' + (btc.ath >= 1 ? fmtUSD.format(btc.ath) : btc.ath.toFixed(btc.ath >= 0.01 ? 4 : 8).replace('.', ',')); document.getElementById('athDate').textContent = fmtDate(btc.athDate); }
+    if (btc.spark && btc.spark.length > 1) {
+      const cv = document.getElementById('spark'), ctx = cv.getContext('2d');
+      const min = Math.min(...btc.spark), max = Math.max(...btc.spark), rg = (max - min) || 1;
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.beginPath();
+      btc.spark.forEach((v, i) => {
+        const px = i / (btc.spark.length - 1) * (cv.width - 2) + 1;
+        const py = cv.height - 2 - (v - min) / rg * (cv.height - 4);
+        i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      });
+      ctx.strokeStyle = (btc.change24h ?? 0) >= 0 ? '#00e676' : '#ff3b30';
+      ctx.lineWidth = 2; ctx.stroke();
     }
     lastOk = new Date();
     document.getElementById('updated').textContent =

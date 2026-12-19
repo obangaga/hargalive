@@ -40,11 +40,23 @@ async function fetchCoinUsd(coin) {
   );
   const row = j[resolved.id];
   if (!row || !row.usd) throw new Error('koin tidak ditemukan');
+  let ath = null, athDate = null, atl = null, atlDate = null, spark = null;
+  try {
+    const detail = await cgFetch(
+      'https://api.coingecko.com/api/v3/coins/' + resolved.id +
+      '?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false&sparkline=true'
+    );
+    const md = detail.market_data || {};
+    ath = md.ath?.usd ?? null; athDate = md.ath_date?.usd ?? null;
+    atl = md.atl?.usd ?? null; atlDate = md.atl_date?.usd ?? null;
+    spark = md.sparkline_7d?.price?.slice(-24) ?? null;
+  } catch (e) { /* detail gagal, harga tetap jalan */ }
   const data = {
     price: row.usd,
     change24h: row.usd_24h_change ?? null,
     logo: resolved.logo,
     symbol: resolved.symbol || coin,
+    ath, athDate, atl, atlDate, spark,
   };
   cache.set(coin, { ts: Date.now(), data });
   return data;
@@ -69,6 +81,7 @@ export default async function handler(req, res) {
       price: data.price,
       change24h: data.change24h,
       logo: data.logo,
+      ath: data.ath, athDate: data.athDate, atl: data.atl, atlDate: data.atlDate, spark: data.spark,
       kurs,
       idr: data.price * kurs,
       ts: Date.now(),
@@ -79,7 +92,7 @@ export default async function handler(req, res) {
       const kurs = await fetchKurs().catch(() => 0);
       res.status(200).json({
         coin, price: hit.data.price, change24h: hit.data.change24h,
-        logo: hit.data.logo, kurs, idr: hit.data.price * kurs, ts: hit.ts, stale: true,
+        logo: hit.data.logo, ath: hit.data.ath, athDate: hit.data.athDate, atl: hit.data.atl, atlDate: hit.data.atlDate, spark: hit.data.spark, kurs, idr: hit.data.price * kurs, ts: hit.ts, stale: true,
       });
       return;
     }
