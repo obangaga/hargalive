@@ -229,7 +229,7 @@ async function refresh(manual) {
     }
     if (btc.marketCap != null) {
       const mc = btc.marketCap;
-      const fmtMc = mc >= 1e12 ? '$' + (mc/1e12).toFixed(2).replace('.', ',') + ' T' : mc >= 1e9 ? '$' + (mc/1e9).toFixed(2).replace('.', ',') + ' M' : mc >= 1e6 ? '$' + (mc/1e6).toFixed(2).replace('.', ',') + ' jt' : '$' + fmtUSD.format(mc);
+      const fmtMc = mc >= 1e12 ? '$' + (mc/1e12).toFixed(2) + 'T' : mc >= 1e9 ? '$' + (mc/1e9).toFixed(2) + 'B' : mc >= 1e6 ? '$' + (mc/1e6).toFixed(2) + 'M' : mc >= 1e3 ? '$' + (mc/1e3).toFixed(2) + 'K' : '$' + fmtUSD.format(mc);
       document.getElementById('mc').textContent = 'MC ' + fmtMc;
     } else document.getElementById('mc').textContent = 'MC —';
     lastOk = new Date();
