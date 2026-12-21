@@ -85,7 +85,7 @@
   <div class="meta">
     <span class="kurs">Kurs USD/IDR <b id="kurs">—</b></span>
   </div>
-  <div class="athatl"><div><b id="atl">ATL —</b><br><span id="atlDate">—</span></div><div><b id="ath">ATH —</b><br><span id="athDate">—</span></div></div>
+  <div class="athatl"><div><b id="atl">ATL —</b><br><span id="atlDate">—</span></div><div><b id="ath">ATH —</b><br><span id="athDate">—</span></div><div><b id="mc">MC —</b></div></div>
 
   <div class="spacer">
     <div id="searchWrap">
@@ -177,7 +177,7 @@ async function fetchViaServer(fresh) {
   const r = await fetch('/api/price?coin=' + currentCoin + (fresh ? '&fresh=' + Date.now() : ''), { cache: 'no-store' });
   if (!r.ok) throw new Error('server');
   const j = await r.json();
-  return { btc: { price: j.price, change24h: j.change24h, logo: j.logo, ath: j.ath, athDate: j.athDate, atl: j.atl, atlDate: j.atlDate, spark: j.spark }, kurs: j.kurs };
+  return { btc: { price: j.price, change24h: j.change24h, logo: j.logo, ath: j.ath, athDate: j.athDate, atl: j.atl, atlDate: j.atlDate, spark: j.spark, marketCap: j.marketCap }, kurs: j.kurs };
 }
 
 async function refresh(manual) {
@@ -227,6 +227,11 @@ async function refresh(manual) {
       ctx.strokeStyle = (btc.change24h ?? 0) >= 0 ? '#00e676' : '#ff3b30';
       ctx.lineWidth = 2; ctx.stroke();
     }
+    if (btc.marketCap != null) {
+      const mc = btc.marketCap;
+      const fmtMc = mc >= 1e12 ? '$' + (mc/1e12).toFixed(2).replace('.', ',') + ' T' : mc >= 1e9 ? '$' + (mc/1e9).toFixed(2).replace('.', ',') + ' M' : mc >= 1e6 ? '$' + (mc/1e6).toFixed(2).replace('.', ',') + ' jt' : '$' + fmtUSD.format(mc);
+      document.getElementById('mc').textContent = 'MC ' + fmtMc;
+    } else document.getElementById('mc').textContent = 'MC —';
     lastOk = new Date();
     document.getElementById('updated').textContent =
       'Update ' + lastOk.toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta' }) + ' WIB · data live global';

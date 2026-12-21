@@ -73,6 +73,7 @@ async function fetchDetail(coin, force = false) {
       ath: row.ath ?? null, athDate: row.ath_date ?? null,
       atl: row.atl ?? null, atlDate: row.atl_date ?? null,
       spark: row.sparkline_in_7d?.price?.slice(-24) ?? null,
+      marketCap: row.market_cap ?? null,
     };
     detailCache.set(coin, { ts: Date.now(), data });
     return data;
@@ -136,6 +137,7 @@ async function fetchCoinUsd(coin, fresh) {
     ath: detail ? detail.ath : null, athDate: detail ? detail.athDate : null,
     atl: detail ? detail.atl : null, atlDate: detail ? detail.atlDate : null,
     spark: detail ? detail.spark : null,
+    marketCap: detail ? detail.marketCap : null,
   };
   cache.set(coin, { ts: Date.now(), data });
   return data;
@@ -160,7 +162,7 @@ export default async function handler(req, res) {
       price: data.price,
       change24h: data.change24h,
       logo: data.logo,
-      ath: data.ath, athDate: data.athDate, atl: data.atl, atlDate: data.atlDate, spark: data.spark,
+      ath: data.ath, athDate: data.athDate, atl: data.atl, atlDate: data.atlDate, spark: data.spark, marketCap: data.marketCap,
       kurs,
       idr: data.price * kurs,
       ts: Date.now(),
@@ -171,7 +173,7 @@ export default async function handler(req, res) {
       const kurs = await fetchKurs().catch(() => 0);
       res.status(200).json({
         coin, price: hit.data.price, change24h: hit.data.change24h,
-        logo: hit.data.logo, ath: hit.data.ath, athDate: hit.data.athDate, atl: hit.data.atl, atlDate: hit.data.atlDate, spark: hit.data.spark, kurs, idr: hit.data.price * kurs, ts: hit.ts, stale: true,
+        logo: hit.data.logo, ath: hit.data.ath, athDate: hit.data.athDate, atl: hit.data.atl, atlDate: hit.data.atlDate, spark: hit.data.spark, marketCap: hit.data.marketCap, kurs, idr: hit.data.price * kurs, ts: hit.ts, stale: true,
       });
       return;
     }
